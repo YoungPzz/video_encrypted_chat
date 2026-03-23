@@ -63,14 +63,17 @@ namespace webrtc {
         uint8_t postfix_byte = encrypted_frame[frame.size()];
         bool frame_encrypted = (postfix_byte & 0x80) != 0;  // 高位表示是否加密
         int32_t frame_version = postfix_byte & 0x7F;         // 低7位存储版本号
-        
+
+        // 原子读取 key_version_（无锁，高性能）
+        int32_t local_key_version = key_version_.load(std::memory_order_relaxed);
+
         // 打印解密信息
-        RTC_LOG(LS_WARNING) << "[HCCryptoDecryptor] Decrypt - postfix_byte: 0x"
+        RTC_LOG(LS_WARNING) << "[HCCryptoDecryptor] Decrypt"
                             << ", frame_encrypted: " << (frame_encrypted ? "true" : "false")
                             << ", frame_version: " << frame_version
-                            << ", local_version: " << key_version_;
+                            << ", local_version: " << local_key_version;
         // 检查版本号是否匹配
-        if (frame_encrypted && frame_version != key_version_) {
+        if (frame_encrypted && frame_version != local_key_version) {
             // 版本不匹配，跳过解密，直接拷贝原始数据
             perform_crypto = false;
             
@@ -86,7 +89,7 @@ namespace webrtc {
             
             RTC_LOG(LS_WARNING) << "[HCCryptoDecryptor] Version mismatch! "
                                 << "Frame version: " << frame_version
-                                << ", Local version: " << key_version_
+                                << ", Local version: " << local_key_version
                                 << ", Mismatch count: " << version_mismatch_count_
                                 << ", Duration: " << mismatch_duration_ms << " ms";
         } else {
@@ -180,7 +183,7 @@ namespace webrtc {
     void HCCryptoDecryptor::SetSM4KeyWithVersion(const uint8_t key[16], int32_t version) {
         memcpy(sm4_key_bytes_, key, 16);
         sm4_set_encrypt_key(&sm4_key_, sm4_key_bytes_);
-        key_version_ = version;
+        key_version_.store(version, std::memory_order_relaxed);
         RTC_LOG(LS_INFO) << "[HCCryptoDecryptor] SM4 key updated with version: " << version;
     }
 

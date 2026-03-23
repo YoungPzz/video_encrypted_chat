@@ -629,6 +629,9 @@ public class VideoChatActivity extends Activity {
     }
 
     private void hangup() {
+        TimeTracker.getInstance().startTask("userleft", "开始断开ws");
+        TimeTracker.getInstance().recordPoint("userleft", "断开ws");
+        TimeTracker.getInstance().endTask("userleft");
         if (roomClient != null) {
             roomClient.close();
             roomClient = null;

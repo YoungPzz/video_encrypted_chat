@@ -14,6 +14,8 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include <atomic>
+
 #include "api/array_view.h"
 #include "api/crypto/frame_encryptor_interface.h"
 #include "api/media_types.h"
@@ -74,13 +76,14 @@ namespace webrtc {
         uint8_t fake_key_ = 0;
         uint8_t postfix_byte_ = 0;
         bool fail_encryption_ = false;
+        uint64_t v_total_bytes_ = 0;
 
         // 新增：SM4-CTR 加密相关成员
         SM4_KEY sm4_key_;              // SM4 密钥上下文
         uint8_t sm4_key_bytes_[16];    // 16字节 SM4 密钥
         uint8_t sm4_ctr_[16];          // 16字节 CTR 计数器
         bool use_sm4_encryption_;      // 是否使用 SM4 加密
-        int32_t key_version_ = 0;      // 密钥版本号（从 Android 传入）
+        std::atomic<int32_t> key_version_{0};  // 原子变量，密钥版本号（无锁线程安全）
 
         // 预定义的固定 SM4 密钥和 CTR（用于初始化）
         static const uint8_t DEFAULT_SM4_KEY[16];

@@ -104,6 +104,8 @@ public class MainActivity extends AppCompatActivity {
         switchEncryption.setOnCheckedChangeListener((buttonView, isChecked) -> {
             openEncryption = isChecked;
         });
+
+        etUserId.setText(new Random().nextInt(100000) + "");
     }
 
     /**
@@ -149,6 +151,7 @@ public class MainActivity extends AppCompatActivity {
 
         builder.setView(layout);
         builder.setPositiveButton("确认创建", (dialog, which) -> {
+            TimeTracker.getInstance().startTask("create_room", "创建房间");
             if(openEncryption) {
                 //建立与kns的websocket连接
                 knsConnectManager = KNSConnectManager.getInstance();
@@ -218,6 +221,7 @@ public class MainActivity extends AppCompatActivity {
         builder.setPositiveButton("进入房间", (dialog, which) -> {
 
             String roomId = input.getText().toString().trim();
+            roomId = "111111";
             if (roomId.isEmpty()) {
                 Toast.makeText(MainActivity.this, "请输入房间号", Toast.LENGTH_SHORT).show();
                 return;

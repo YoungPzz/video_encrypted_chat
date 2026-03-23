@@ -48,24 +48,27 @@ namespace webrtc {
             is_key_frame = ((frame[0] & 0x01) == 0);
         }
 
-        // 2. 根据 use_sm4_encryption_ 定义判定逻辑
+        // 2. 根据 use_sm4_encryption_ 定义判定逻辑total_avg
         // true -> 全量加密; false -> 仅关键帧加密
         bool perform_crypto = use_sm4_encryption_ ? true : is_key_frame;
 
         RTC_CHECK_EQ(frame.size() + 1, encrypted_frame.size());
 
         if (perform_crypto) {
+            // 原子读取 key_version_（无锁，高性能）
+            int32_t local_key_version = key_version_.load(std::memory_order_relaxed);
+
             // 执行 SM4 加密运算
             uint8_t local_ctr[16];
             memcpy(local_ctr, sm4_ctr_, 16);
             sm4_ctr_encrypt(&sm4_key_, local_ctr, frame.data(), frame.size(), encrypted_frame.data());
             // 后缀字节编码: 高位(0x80)表示加密, 低7位存储版本号(0-127)
-            uint8_t postfix_byte = 0x80 | (key_version_ & 0x7F);
+            uint8_t postfix_byte = 0x80 | (local_key_version & 0x7F);
             encrypted_frame[frame.size()] = postfix_byte;
-            
-            // 打印加密信息
-            RTC_LOG(LS_WARNING) << "[HCCrypto] Encrypt - key_version: " << key_version_
-                                << ", frame size: " << frame.size();
+
+            // 打印加密信息 (如果不需要每帧都打印，建议注释掉这行以提升性能)
+            // RTC_LOG(LS_WARNING) << "[HCCrypto] Encrypt - key_version: " << local_key_version
+            //                    << ", frame size: " << frame.size();
         } else {
             // 不满足加密条件（即：Mode为关键帧模式且当前是P帧），执行透传
             memcpy(encrypted_frame.data(), frame.data(), frame.size());
@@ -79,29 +82,40 @@ namespace webrtc {
         if (media_type == cricket::MEDIA_TYPE_VIDEO) {
             v_total_us_ += elapsed_us;
             v_frame_count_++;
+            v_total_bytes_ += frame.size(); // <--- 新增：累加当前帧的字节数
+
             if (is_key_frame) {
                 v_key_frame_count_++;
                 v_key_frame_total_us_ += elapsed_us;
                 if (elapsed_us > v_max_us_) v_max_us_ = elapsed_us;
             }
 
+            // 每凑齐 300 帧输出一次报告
             if (v_frame_count_ >= 300) {
                 double total_avg = static_cast<double>(v_total_us_) / v_frame_count_;
                 double key_avg = (v_key_frame_count_ > 0) ? (double)v_key_frame_total_us_ / v_key_frame_count_ : 0;
+                double avg_frame_size = static_cast<double>(v_total_bytes_) / v_frame_count_; // <--- 新增：计算平均帧大小
 
                 RTC_LOG(LS_WARNING) << ">>> [Encrypt Contrast Report] <<<"
                                     << "\n| Current Mode: " << (use_sm4_encryption_ ? "FULL-ENCRYPT" : "KEY-FRAME-ONLY")
                                     << "\n| Total System Avg: " << total_avg << " us"
                                     << "\n| I-Frame Crypto Avg: " << key_avg << " us"
                                     << "\n| Max Jitter (I-Frame): " << v_max_us_ << " us"
+                                    << "\n| Avg Frame Size: " << avg_frame_size << " bytes"  // <--- 新增：输出到日志
                                     << "\n| Sample Frames: " << v_frame_count_ << " (Keys: " << v_key_frame_count_ << ")";
 
-                // 重置统计量
-                v_total_us_ = 0; v_frame_count_ = 0; v_key_frame_count_ = 0; v_key_frame_total_us_ = 0; v_max_us_ = 0;
+                // 重置统计量，准备下一个 300 帧周期的统计
+                v_total_us_ = 0;
+                v_frame_count_ = 0;
+                v_key_frame_count_ = 0;
+                v_key_frame_total_us_ = 0;
+                v_max_us_ = 0;
+                v_total_bytes_ = 0; // <--- 新增：重置字节计数器
             }
         }
         return static_cast<int>(FakeEncryptionStatus::OK);
     }
+
     void HCCrypto::SetFakeKey(uint8_t fake_key) {
         fake_key_ = fake_key;
         // 同时更新 SM4 密钥（使用 fake_key 填充 16 字节）
@@ -145,7 +159,7 @@ namespace webrtc {
     void HCCrypto::SetSM4KeyWithVersion(const uint8_t key[16], int32_t version) {
         memcpy(sm4_key_bytes_, key, 16);
         sm4_set_encrypt_key(&sm4_key_, sm4_key_bytes_);
-        key_version_ = version;
+        key_version_.store(version, std::memory_order_relaxed);
         RTC_LOG(LS_INFO) << "[HCCrypto] SM4 key updated with version: " << version;
     }
 

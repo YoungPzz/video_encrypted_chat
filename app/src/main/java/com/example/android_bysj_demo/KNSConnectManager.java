@@ -79,6 +79,7 @@ public class KNSConnectManager {
      */
     public void disconnect() {
         if (wsManager != null) {
+
             wsManager.disconnect();
             wsManager = null;
             Log.i(TAG, "WebSocket connection disconnected");
@@ -123,6 +124,7 @@ public class KNSConnectManager {
                         Log.d(TAG, "WebSocket connected successfully");
                         // 步骤2：WebSocket连接成功后，发送 create_room 事件创建房间
 //                        sendCreateRoomEvent();
+                        TimeTracker.getInstance().recordPoint("create_room", "连接KNS WS 成功");
                         wsManager.createRoom(roomId, "room" + roomId);
                     });
                 }
@@ -154,6 +156,7 @@ public class KNSConnectManager {
             // 开始连接
             Log.d(TAG, "Attempting to connect to: " + WEBSOCKET_SERVER_URL);
             wsManager.connect(WEBSOCKET_SERVER_URL + userId);
+            TimeTracker.getInstance().startTask("create_room", "开始连接ws");
 
         } catch (Exception e) {
             Log.e(TAG, "WebSocket initialization error", e);
@@ -192,6 +195,7 @@ public class KNSConnectManager {
                     break;
                 case "room_share_first":
                     //第一个分片来临
+                    TimeTracker.getInstance().recordPoint("create_room", "收到第一阶段分片");
                     handleShareFirst(json);
                     break;
 
@@ -216,6 +220,7 @@ public class KNSConnectManager {
 
     private void handleAdditionalSharesProvided(JSONObject json) {
         try {
+            TimeTracker.getInstance().recordPoint("create_room", "收到额外分片");
             String roomId = json.optString("roomId", "");
             String message = json.optString("message", "");
             
@@ -341,7 +346,9 @@ public class KNSConnectManager {
                 // 恢复SM4密钥
                 String recoveredSm4Key = ShamirSm4KeyReconstructor.reconstructSm4Key(firstThreeShares);
                 Log.i(TAG, "[Shamir] 恢复后的SM4密钥: " + recoveredSm4Key);
-                
+                TimeTracker.getInstance().startTask("user_left", "开始恢复密钥");
+                TimeTracker.getInstance().recordPoint("user_left", "恢复密钥");
+                TimeTracker.getInstance().endTask("user_left");
                 // 转换为字节数组并通知监听器
                 if (recoveredSm4Key != null) {
                     byte[] keyBytes = hexStringToBytes(recoveredSm4Key);
@@ -388,7 +395,6 @@ public class KNSConnectManager {
             if (collectedCount >= threshold) {
                 Log.i(TAG, "[Shamir] 已收集足够的分片，可以进行密钥恢复");
             }
-
             mainActivity.enterVideoChat();
 
 

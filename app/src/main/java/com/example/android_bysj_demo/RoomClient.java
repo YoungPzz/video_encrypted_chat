@@ -34,6 +34,7 @@ import io.socket.client.Socket;
 
 import android.os.Handler;
 import android.os.Looper;
+import android.widget.Toast;
 
 public class RoomClient {
     private static final String TAG = "RoomClient";
@@ -59,7 +60,9 @@ public class RoomClient {
     // key: participantId, value: 用户轨道信息
     private Map<String, UserTracks> pendingUserTracks = new HashMap<>();
     private Handler mainHandler = new Handler(Looper.getMainLooper());
-    
+
+
+    private ArrayList<HCCryptoDecryptor> activeDecryptors = new ArrayList<>();
     // 用户轨道聚合类
     private static class UserTracks {
         VideoTrack videoTrack;
@@ -257,7 +260,7 @@ public class RoomClient {
                     // 这里直接获取rtpCapabilities字段
                     JSONObject rtpCapabilitiesJson = response.getJSONObject("rtpCapabilities");
                     rtpCapabilities = rtpCapabilitiesJson.toString();
-
+//                    TimeTracker.getInstance().recordPoint("create_room", "加入房间 SFU 成功");
                     Log.i(TAG, "rtpCapabilities: " + rtpCapabilities);
                     if(!openEncryption) {
                         mainHandler.post(() -> {
@@ -657,13 +660,15 @@ public class RoomClient {
                                 try {
                                     if(openEncryption && kind.equals("video")) {
                                         Log.d(TAG, "开启解密器");
-                                        activeDecryptor = new HCCryptoDecryptor();
-                                        activeDecryptor.enableSM4Decryption(useSM4Encryption);
-                                        activeDecryptor.setSM4KeyWithVersion(sm4Key, currentKeyVersion);
+                                        HCCryptoDecryptor decryptor = new HCCryptoDecryptor();
+                                        activeDecryptors.add(decryptor);
+//                                        activeDecryptor = new HCCryptoDecryptor();
+                                        decryptor.enableSM4Decryption(useSM4Encryption);
+                                        decryptor.setSM4KeyWithVersion(sm4Key, currentKeyVersion);
                                         Log.d(TAG, "设置进解密器的SM4 Key为：");
                                         printSm4KeyWithLog();
                                         Log.d(TAG, kind + "解密器已设置（SM4-CTR），版本: " + currentKeyVersion);
-                                        consumer.setFrameDecryptor(activeDecryptor);
+                                        consumer.setFrameDecryptor(decryptor);
                                     } else {
                                         Log.d(TAG, "不设置解密器");
                                     }
@@ -1047,12 +1052,22 @@ public class RoomClient {
                         createDevice(rtpCapabilities);
                     });
                 }
-                
-                // 更新活跃的解密器密钥
-                if (activeDecryptor != null) {
-                    activeDecryptor.setSM4KeyWithVersion(recoveredKey, version);
-                    Log.i(TAG, "[KeyRecovery] 解密器密钥已更新，版本: " + version);
+
+                for(int i = 0; i < activeDecryptors.size(); i++){
+                    if(i != 0) return;
+                    activeDecryptors.get(i).setSM4KeyWithVersion(recoveredKey, version);
+                    Log.i(TAG, "[KeyRecovery] + " + i + " 解密器密钥已更新，版本: " + version);
                 }
+
+                mainHandler.post(() -> {
+                    Toast.makeText(context, "新密钥 " + recoveredKey.toString(), Toast.LENGTH_SHORT).show();
+                });
+
+                // 更新活跃的解密器密钥
+//                if (activeDecryptor != null) {
+//                    activeDecryptor.setSM4KeyWithVersion(recoveredKey, version);
+//                    Log.i(TAG, "[KeyRecovery] 解密器密钥已更新，版本: " + version);
+//                }
             }
         });
     }

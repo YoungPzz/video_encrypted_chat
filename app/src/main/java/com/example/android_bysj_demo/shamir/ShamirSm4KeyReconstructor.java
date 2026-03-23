@@ -6,6 +6,7 @@ import java.util.List;
 import android.util.Log;
 
 import com.example.android_bysj_demo.RoomInfo;
+import com.example.android_bysj_demo.TimeTracker;
 
 public class ShamirSm4KeyReconstructor {
     private static final String TAG = "ShamirSm4KeyReconstructor";
@@ -126,6 +127,8 @@ public class ShamirSm4KeyReconstructor {
 
             Log.d(TAG, "✅ SM4密钥重建成功");
             Log.d(TAG, "最终密钥: " + hexKey.toString());
+            TimeTracker.getInstance().recordPoint("create_room", "SM4密钥重建成功");
+            TimeTracker.getInstance().endTask("create_room");
             return hexKey.toString();
 
         } catch (Exception e) {
